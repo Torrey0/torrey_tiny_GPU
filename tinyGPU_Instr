@@ -1,0 +1,3 @@
+source runGPU.sh
+make test_matadd
+make test_matmul

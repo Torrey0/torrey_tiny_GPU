@@ -93,23 +93,33 @@ def format_registers(registers: List[str]) -> str:
         formatted_registers.append(f"{format_register(reg_idx)} = {decimal_value}")
     formatted_registers.reverse()
     return ', '.join(formatted_registers)
-
 def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
     logger.debug(f"\n================================== Cycle {cycle_id} ==================================")
 
     for core in dut.cores:
-        # Not exactly accurate, but good enough for now
-        if int(str(dut.thread_count.value), 2) <= core.i.value * dut.THREADS_PER_BLOCK.value:
+        # Safely parse the core's specific thread count (handles 'x' or 'z' states during startup)
+        try:
+            core_thread_count = int(str(core.core_instance.thread_count.value), 2)
+        except ValueError:
+            core_thread_count = 0
+
+        # If the scheduler hasn't assigned any threads to this core, skip logging it
+        if core_thread_count == 0:
             continue
 
         logger.debug(f"\n+--------------------- Core {core.i.value} ---------------------+")
 
         instruction = str(core.core_instance.instruction.value)
+        
         for thread in core.core_instance.threads:
-            if int(thread.i.value) < int(str(core.core_instance.thread_count.value), 2): # if enabled
-                block_idx = core.core_instance.block_id.value
-                block_dim = int(core.core_instance.THREADS_PER_BLOCK)
-                thread_idx = thread.register_instance.THREAD_ID.value
+            if int(thread.i.value) < core_thread_count: # if enabled
+                
+                # Grab the block properties assigned by the scheduler
+                block_idx = core.core_instance.block_id.value.integer
+                block_dim = core.core_instance.THREADS_PER_BLOCK.value.integer
+                thread_idx = thread.register_instance.THREAD_ID.value.integer
+
+                # Calculate global thread index
                 idx = block_idx * block_dim + thread_idx
 
                 rs = int(str(thread.register_instance.rs.value), 2)
@@ -123,19 +133,19 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
                 if (thread_id is None or thread_id == idx):
                     logger.debug(f"\n+-------- Thread {idx} --------+")
 
-                    logger.debug("PC:", int(str(core.core_instance.current_pc.value), 2))
-                    logger.debug("Instruction:", format_instruction(instruction))
-                    logger.debug("Core State:", format_core_state(str(core.core_instance.core_state.value)))
-                    logger.debug("Fetcher State:", format_fetcher_state(str(core.core_instance.fetcher_state.value)))
-                    logger.debug("LSU State:", format_lsu_state(str(thread.lsu_instance.lsu_state.value)))
-                    logger.debug("Registers:", format_registers([str(item.value) for item in thread.register_instance.registers]))
+                    logger.debug(f"PC: {int(str(core.core_instance.current_pc.value), 2)}")
+                    logger.debug(f"Instruction: {format_instruction(instruction)}")
+                    logger.debug(f"Core State: {format_core_state(str(core.core_instance.core_state.value))}")
+                    logger.debug(f"Fetcher State: {format_fetcher_state(str(core.core_instance.fetcher_state.value))}")
+                    logger.debug(f"LSU State: {format_lsu_state(str(thread.lsu_instance.lsu_state.value))}")
+                    logger.debug(f"Registers: {format_registers([str(item.value) for item in thread.register_instance.registers])}")
                     logger.debug(f"RS = {rs}, RT = {rt}")
 
                     if reg_input_mux == 0:
-                        logger.debug("ALU Out:", alu_out)
+                        logger.debug(f"ALU Out: {alu_out}")
                     if reg_input_mux == 1:
-                        logger.debug("LSU Out:", lsu_out)
+                        logger.debug(f"LSU Out: {lsu_out}")
                     if reg_input_mux == 2:
-                        logger.debug("Constant:", constant)
+                        logger.debug(f"Constant: {constant}")
 
-        logger.debug("Core Done:", str(core.core_instance.done.value))
+        logger.debug(f"Core Done: {str(core.core_instance.done.value)}")

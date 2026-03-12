@@ -4,7 +4,7 @@
 // REGISTER FILE
 // > Each thread within each core has it's own register file with 13 free registers and 3 read-only registers
 // > Read-only registers hold the familiar %blockIdx, %blockDim, and %threadIdx values critical to SIMD
-module registers #(
+module registers import gpu_config_pkg::*; #(
     parameter THREADS_PER_BLOCK = 4,
     parameter THREAD_ID = 0,
     parameter DATA_BITS = 8
@@ -14,7 +14,7 @@ module registers #(
     input wire enable, // If current block has less threads then block size, some registers will be inactive
 
     // Kernel Execution
-    input reg [7:0] block_id,
+    input reg [BLOCKS_PER_KERNEL_BITS - 1 : 0] block_id,
 
     // State
     input reg [2:0] core_state,

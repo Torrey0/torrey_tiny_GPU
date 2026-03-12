@@ -5,7 +5,7 @@
 // > Handles processing 1 block at a time
 // > The core also has it's own scheduler to manage control flow
 // > Each core contains 1 fetcher & decoder, and register files, ALUs, LSUs, PC for each thread
-module core #(
+module core import gpu_config_pkg::*; #(
     parameter DATA_MEM_ADDR_BITS = 8,
     parameter DATA_MEM_DATA_BITS = 8,
     parameter PROGRAM_MEM_ADDR_BITS = 8,
@@ -14,13 +14,14 @@ module core #(
 ) (
     input wire clk,
     input wire reset,
+    input wire [PROGRAM_MEM_ADDR_BITS-1:0] reset_pc,
 
     // Kernel Execution
     input wire start,
     output wire done,
 
     // Block Metadata
-    input wire [7:0] block_id,
+    input wire [BLOCKS_PER_KERNEL_BITS - 1 : 0] block_id,
     input wire [$clog2(THREADS_PER_BLOCK):0] thread_count,
 
     // Program Memory
@@ -113,9 +114,12 @@ module core #(
     // Scheduler
     scheduler #(
         .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
+        .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS)
     ) scheduler_instance (
         .clk(clk),
         .reset(reset),
+        .reset_pc(reset_pc), 
+
         .start(start),
         .fetcher_state(fetcher_state),
         .core_state(core_state),

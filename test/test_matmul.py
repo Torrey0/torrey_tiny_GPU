@@ -1,14 +1,26 @@
 import cocotb
-from cocotb.triggers import RisingEdge
-from .helpers.setup import setup
-from .helpers.memory import Memory
-from .helpers.format import format_cycle
-from .helpers.logger import logger
+from .helpers.setup import setup, GPUHost
+
+def verify_matmul(original_data, gpu_memory, page_offset):
+    matrix_a = [original_data[0:2], original_data[2:4]]
+    matrix_b = [original_data[4:6], original_data[6:8]]
+    
+    expected_results = [
+        matrix_a[0][0] * matrix_b[0][0] + matrix_a[0][1] * matrix_b[1][0],  # C[0,0]
+        matrix_a[0][0] * matrix_b[0][1] + matrix_a[0][1] * matrix_b[1][1],  # C[0,1]
+        matrix_a[1][0] * matrix_b[0][0] + matrix_a[1][1] * matrix_b[1][0],  # C[1,0]
+        matrix_a[1][0] * matrix_b[0][1] + matrix_a[1][1] * matrix_b[1][1],  # C[1,1]
+    ]
+    
+    # In matmul program, baseC is 8
+    for i, expected in enumerate(expected_results):
+        result = gpu_memory[page_offset + 8 + i]
+        assert result == expected, f"MatMul Mismatch at index {i}: expected {expected}, got {result}"
 
 @cocotb.test()
 async def test_matadd(dut):
+    TOTAL_BUS_ADDR_BITS = 9
     # Program Memory
-    program_memory = Memory(dut=dut, addr_bits=8, data_bits=16, channels=1, name="program")
     program = [
         0b0101000011011110, # MUL R0, %blockIdx, %blockDim
         0b0011000000001111, # ADD R0, R0, %threadIdx         ; i = blockIdx * blockDim + threadIdx
@@ -42,50 +54,31 @@ async def test_matadd(dut):
     ]
 
     # Data Memory
-    data_memory = Memory(dut=dut, addr_bits=8, data_bits=8, channels=4, name="data")
     data = [
         1, 2, 3, 4, # Matrix A (2 x 2)
         1, 2, 3, 4, # Matrix B (2 x 2)
     ]
 
-    # Device Control
-    threads = 4
-
-    await setup(
+    # Initialize driver
+    host = GPUHost(page_addr_bits=8)
+    
+    # Append as many kernels as you want here!
+    host.add_kernel(
+        threads=4, 
+        priority=0, 
+        program=program, 
+        data=data, 
+        verify_func=verify_matmul 
+    )
+    program_memory, data_memory = await setup(
         dut=dut,
-        program_memory=program_memory,
-        program=program,
-        data_memory=data_memory,
-        data=data,
-        threads=threads
+        kernel_configs=host.kernels,
+        addr_bits=TOTAL_BUS_ADDR_BITS
     )
 
-    data_memory.display(12)
-
-    cycles = 0
-    while dut.done.value != 1:
-        data_memory.run()
-        program_memory.run()
-
-        await cocotb.triggers.ReadOnly()
-        format_cycle(dut, cycles, thread_id=1)
-        
-        await RisingEdge(dut.clk)
-        cycles += 1
-
-    logger.info(f"Completed in {cycles} cycles")
-    data_memory.display(12)
-
-
-    # Assuming the matrices are 2x2 and the result is stored starting at address 9
-    matrix_a = [data[0:2], data[2:4]]  # First matrix (2x2)
-    matrix_b = [data[4:6], data[6:8]]  # Second matrix (2x2)
-    expected_results = [
-        matrix_a[0][0] * matrix_b[0][0] + matrix_a[0][1] * matrix_b[1][0],  # C[0,0]
-        matrix_a[0][0] * matrix_b[0][1] + matrix_a[0][1] * matrix_b[1][1],  # C[0,1]
-        matrix_a[1][0] * matrix_b[0][0] + matrix_a[1][1] * matrix_b[1][0],  # C[1,0]
-        matrix_a[1][0] * matrix_b[0][1] + matrix_a[1][1] * matrix_b[1][1],  # C[1,1]
-    ]
-    for i, expected in enumerate(expected_results):
-        result = data_memory.memory[i + 8]  # Results start at address 9
-        assert result == expected, f"Result mismatch at index {i}: expected {expected}, got {result}"
+    # Let the Host take the wheel
+    success = await host.run_simulation(dut, program_memory, data_memory)
+    
+    # Automatically loop through and verify every kernel that executed
+    if success:
+        host.verify_all(data_memory)

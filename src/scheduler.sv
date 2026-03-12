@@ -15,9 +15,11 @@
 //   this minimal implementation, we assume no branch divergence (naive approach for simplicity)
 module scheduler #(
     parameter THREADS_PER_BLOCK = 4,
+    parameter PROGRAM_MEM_ADDR_BITS = 8
 ) (
     input wire clk,
     input wire reset,
+    input [PROGRAM_MEM_ADDR_BITS-1:0] reset_pc,
     input wire start,
     
     // Control Signals
@@ -30,8 +32,8 @@ module scheduler #(
     input reg [1:0] lsu_state [THREADS_PER_BLOCK-1:0],
 
     // Current & Next PC
-    output reg [7:0] current_pc,
-    input reg [7:0] next_pc [THREADS_PER_BLOCK-1:0],
+    output reg [PROGRAM_MEM_ADDR_BITS-1:0] current_pc,
+    input reg [PROGRAM_MEM_ADDR_BITS-1:0] next_pc [THREADS_PER_BLOCK-1:0],
 
     // Execution State
     output reg [2:0] core_state,
@@ -48,9 +50,9 @@ module scheduler #(
     
     always @(posedge clk) begin 
         if (reset) begin
-            current_pc <= 0;
+            current_pc <= reset_pc;
             core_state <= IDLE;
-            done <= 0;
+            done <= 1;
         end else begin 
             case (core_state)
                 IDLE: begin
@@ -58,6 +60,7 @@ module scheduler #(
                     if (start) begin 
                         // Start by fetching the next instruction for this block based on PC
                         core_state <= FETCH;
+                        done <= 0;
                     end
                 end
                 FETCH: begin 
@@ -108,7 +111,7 @@ module scheduler #(
                     end
                 end
                 DONE: begin 
-                    // no-op
+                    done <= 1;
                 end
             endcase
         end

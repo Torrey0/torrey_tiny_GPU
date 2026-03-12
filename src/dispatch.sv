@@ -1,92 +1,117 @@
-`default_nettype none
-`timescale 1ns/1ns
+// `default_nettype none
+// `timescale 1ns/1ns
 
-// BLOCK DISPATCH
-// > The GPU has one dispatch unit at the top level
-// > Manages processing of threads and marks kernel execution as done
-// > Sends off batches of threads in blocks to be executed by available compute cores
-module dispatch #(
-    parameter NUM_CORES = 2,
-    parameter THREADS_PER_BLOCK = 4
-) (
-    input wire clk,
-    input wire reset,
-    input wire start,
+// // BLOCK DISPATCH
+// // > The GPU has one dispatch unit at the top level
+// // > Manages processing of threads and marks kernel execution as done
+// // > Sends off batches of threads in blocks to be executed by available compute cores
+// module dispatch import gpu_types_pkg::*;#(
+//     parameter NUM_CORES = 2,
+//     parameter THREADS_PER_BLOCK = 4,
+//     parameter PROGRAM_MEM_ADDR_BITS = 8 //for pc size
+// ) (
+//     input wire clk,
+//     input wire reset,
 
-    // Kernel Metadata
-    input wire [7:0] thread_count,
+//     //dispatcher -> scheduler
 
-    // Core States
-    input reg [NUM_CORES-1:0] core_done,
-    output reg [NUM_CORES-1:0] core_start,
-    output reg [NUM_CORES-1:0] core_reset,
-    output reg [7:0] core_block_id [NUM_CORES-1:0],
-    output reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0],
+//     //scheduler -> dispatcher
+//     input logic [MAX_ACTIVE_KERNELS-1 : 0] kernels_ready,  // 1 clk pulse
+//     input kernel_config_t active_kernels [MAX_ACTIVE_KERNELS-1 : 0],
 
-    // Kernel Execution
-    output reg done
-);
-    // Calculate the total number of blocks based on total threads & threads per block
-    wire [7:0] total_blocks;
-    assign total_blocks = (thread_count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
+//     // input wire start,
 
-    // Keep track of how many blocks have been processed
-    reg [7:0] blocks_dispatched; // How many blocks have been sent to cores?
-    reg [7:0] blocks_done; // How many blocks have finished processing?
-    reg start_execution; // EDA: Unimportant hack used because of EDA tooling
+//     // Kernel Metadata
+//     // input wire [7:0] thread_count,
+//     // input gpu_config_t config_in
 
-    always @(posedge clk) begin
-        if (reset) begin
-            done <= 0;
-            blocks_dispatched = 0;
-            blocks_done = 0;
-            start_execution <= 0;
+//     // Core States
+//     input reg [NUM_CORES-1:0] core_done,
+//     output reg [NUM_CORES-1:0] core_start,
+//     output reg [NUM_CORES-1:0] core_reset,
+//     output reg [NUM_CORES-1:0] targetKernel [NUM_CORES-1:0],   //which kernel the core should execute on
+//     output reg [PROGRAM_MEM_ADDR_BITS:0] core_reset_pc [NUM_CORES-1:0],
+//     output reg [7:0] core_block_id [NUM_CORES-1:0],
+//     output reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0],
 
-            for (int i = 0; i < NUM_CORES; i++) begin
-                core_start[i] <= 0;
-                core_reset[i] <= 1;
-                core_block_id[i] <= 0;
-                core_thread_count[i] <= THREADS_PER_BLOCK;
-            end
-        end else if (start) begin    
-            // EDA: Indirect way to get @(posedge start) without driving from 2 different clocks
-            if (!start_execution) begin 
-                start_execution <= 1;
-                for (int i = 0; i < NUM_CORES; i++) begin
-                    core_reset[i] <= 1;
-                end
-            end
+//     // Kernel Execution
+//     // output reg done //replace
+//     output logic [MAX_ACTIVE_KERNELS-1 : 0] kernelDones, //inform scheduler when the scheduled kernel is done
+// );
+//     // Calculate the total number of blocks based on total threads & threads per block
+//     logic [7:0] total_blocks [NUM_CORES-1 : 0];
+    
+//     assign total_blocks = (thread_count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
-            // If the last block has finished processing, mark this kernel as done executing
-            if (blocks_done == total_blocks) begin 
-                done <= 1;
-            end
+//     // Keep track of how many blocks have been processed
+//     reg [7:0] blocks_dispatched; // How many blocks have been sent to cores?
+//     reg [7:0] blocks_done; // How many blocks have finished processing?
+//     reg start_execution; // EDA: Unimportant hack used because of EDA tooling
+    
+//     logic next_blocks_disp
 
-            for (int i = 0; i < NUM_CORES; i++) begin
-                if (core_reset[i]) begin 
-                    core_reset[i] <= 0;
+//     always_ff @(posedge clk) begin
+//          if (reset) begin
 
-                    // If this core was just reset, check if there are more blocks to be dispatched
-                    if (blocks_dispatched < total_blocks) begin 
-                        core_start[i] <= 1;
-                        core_block_id[i] <= blocks_dispatched;
-                        core_thread_count[i] <= (blocks_dispatched == total_blocks - 1) 
-                            ? thread_count - (blocks_dispatched * THREADS_PER_BLOCK)
-                            : THREADS_PER_BLOCK;
+//             blocks_dispatched = 0;
+//             blocks_done = 0;
+//             start_execution <= 0;
 
-                        blocks_dispatched = blocks_dispatched + 1;
-                    end
-                end
-            end
+//             for (int i = 0; i < NUM_CORES; i++) begin
+//                 core_start[i] <= 0;
+//                 core_reset[i] <= 1;
+//                 core_block_id[i] <= 0;
+//                 core_thread_count[i] <= THREADS_PER_BLOCK;
+//             end
+//          end else begin
+            
+//          end
+//     end
+//     always @(posedge clk) begin
+//         if (start) begin    
+//             // // EDA: Indirect way to get @(posedge start) without driving from 2 different clocks
+//             // if (!start_execution) begin 
+//             //     start_execution <= 1;
+//             //     for (int i = 0; i < NUM_CORES; i++) begin
+//             //         core_reset[i] <= 1;
+//             //     end
+//             // end
 
-            for (int i = 0; i < NUM_CORES; i++) begin
-                if (core_start[i] && core_done[i]) begin
-                    // If a core just finished executing it's current block, reset it
-                    core_reset[i] <= 1;
-                    core_start[i] <= 0;
-                    blocks_done = blocks_done + 1;
-                end
-            end
-        end
-    end
-endmodule
+//             for(int i = 0; i <NUM_CORES; i++)begin
+                
+
+//             end
+
+//             // If the last block has finished processing, mark this kernel as done executing
+//             if (blocks_done == total_blocks) begin 
+//                 done <= 1;
+//             end
+
+//             for (int i = 0; i < NUM_CORES; i++) begin
+//                 if (core_reset[i]) begin 
+//                     core_reset[i] <= 0;
+
+//                     // If this core was just reset, check if there are more blocks to be dispatched
+//                     if (blocks_dispatched < total_blocks) begin 
+//                         core_start[i] <= 1;
+//                         core_block_id[i] <= blocks_dispatched;
+//                         core_thread_count[i] <= (blocks_dispatched == total_blocks - 1) 
+//                             ? thread_count - (blocks_dispatched * THREADS_PER_BLOCK)
+//                             : THREADS_PER_BLOCK;
+
+//                         blocks_dispatched = blocks_dispatched + 1;
+//                     end
+//                 end
+//             end
+
+//             for (int i = 0; i < NUM_CORES; i++) begin
+//                 if (core_start[i] && core_done[i]) begin
+//                     // If a core just finished executing it's current block, reset it
+//                     core_reset[i] <= 1;
+//                     core_start[i] <= 0;
+//                     blocks_done = blocks_done + 1;
+//                 end
+//             end
+//         end
+//     end
+// endmodule
