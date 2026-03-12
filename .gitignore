@@ -1,8 +1,9 @@
 */**/__pycache__
-build/
+build/*
 test/logs/*
 !.gitkeep
 gds/**/*.gltf
+venv/*
 
 .DS_Store
 results.xml
