@@ -14,10 +14,10 @@ module core import gpu_config_pkg::*; #(
 ) (
     input wire clk,
     input wire reset,
+    input wire start,
     input wire [PROGRAM_MEM_ADDR_BITS-1:0] reset_pc,
 
     // Kernel Execution
-    input wire start,
     output wire done,
 
     // Block Metadata
@@ -43,6 +43,8 @@ module core import gpu_config_pkg::*; #(
     // State
     reg [2:0] core_state;
     reg [2:0] fetcher_state;
+    logic start_scheduler;
+    logic stack_update;
     reg [15:0] instruction;
 
     // Intermediate Signals
@@ -53,6 +55,8 @@ module core import gpu_config_pkg::*; #(
     reg [1:0] lsu_state[THREADS_PER_BLOCK-1:0];
     reg [7:0] lsu_out[THREADS_PER_BLOCK-1:0];
     wire [7:0] alu_out[THREADS_PER_BLOCK-1:0];
+    
+    logic group_done;
     
     // Decoded Instruction Signals
     reg [3:0] decoded_rd_address;
@@ -71,6 +75,7 @@ module core import gpu_config_pkg::*; #(
     reg decoded_alu_output_mux;             // Select operation in ALU
     reg decoded_pc_mux;                     // Select source of next PC
     reg decoded_ret;
+    logic [THREADS_PER_BLOCK - 1 : 0 ] activeMask;
 
     // Fetcher
     fetcher #(
@@ -120,16 +125,27 @@ module core import gpu_config_pkg::*; #(
         .reset(reset),
         .reset_pc(reset_pc), 
 
-        .start(start),
+        .start(start_scheduler),
         .fetcher_state(fetcher_state),
         .core_state(core_state),
         .decoded_mem_read_enable(decoded_mem_read_enable),
         .decoded_mem_write_enable(decoded_mem_write_enable),
         .decoded_ret(decoded_ret),
         .lsu_state(lsu_state),
-        .current_pc(current_pc),
-        .next_pc(next_pc),
-        .done(done)
+        .update_pc(stack_update),
+        .done(group_done)
+    );
+
+    reconvergenceStack #(
+        .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS),
+        .THREADS_PER_BLOCK(THREADS_PER_BLOCK) 
+    ) stack (
+        .clk(clk), .reset(reset), .start(start), .update(stack_update), 
+        // .group_done(group_done), .thread_count(thread_count),
+        .group_done(decoded_ret), .thread_count(thread_count),
+        .reset_pc(reset_pc), .next_pc(next_pc),
+        .current_pc(current_pc), .activeMaskOut(activeMask), 
+        .start_scheduler(start_scheduler), .done(done)
     );
 
     // Dedicated ALU, LSU, registers, & PC unit for each thread this core has capacity for
@@ -140,7 +156,7 @@ module core import gpu_config_pkg::*; #(
             alu alu_instance (
                 .clk(clk),
                 .reset(reset),
-                .enable(i < thread_count),
+                .enable(activeMask[i]),
                 .core_state(core_state),
                 .decoded_alu_arithmetic_mux(decoded_alu_arithmetic_mux),
                 .decoded_alu_output_mux(decoded_alu_output_mux),
@@ -153,7 +169,7 @@ module core import gpu_config_pkg::*; #(
             lsu lsu_instance (
                 .clk(clk),
                 .reset(reset),
-                .enable(i < thread_count),
+                .enable(activeMask[i]),
                 .core_state(core_state),
                 .decoded_mem_read_enable(decoded_mem_read_enable),
                 .decoded_mem_write_enable(decoded_mem_write_enable),
@@ -179,7 +195,7 @@ module core import gpu_config_pkg::*; #(
             ) register_instance (
                 .clk(clk),
                 .reset(reset),
-                .enable(i < thread_count),
+                .enable(activeMask[i]),
                 .block_id(block_id),
                 .core_state(core_state),
                 .decoded_reg_write_enable(decoded_reg_write_enable),
@@ -201,7 +217,7 @@ module core import gpu_config_pkg::*; #(
             ) pc_instance (
                 .clk(clk),
                 .reset(reset),
-                .enable(i < thread_count),
+                .enable(activeMask[i]),
                 .core_state(core_state),
                 .decoded_nzp(decoded_nzp),
                 .decoded_immediate(decoded_immediate),

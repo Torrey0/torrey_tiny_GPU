@@ -1,3 +1,7 @@
 source runGPU.sh
 make test_matadd
 make test_matmul
+
+to view waveform (need to have gtkwave installed. only need to unset on first entry to terminal):
+unset GTK_PATH GIO_MODULE_DIR    
+gtkwave waves.vcd

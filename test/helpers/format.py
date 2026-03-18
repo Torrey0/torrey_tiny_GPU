@@ -115,9 +115,9 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
             if int(thread.i.value) < core_thread_count: # if enabled
                 
                 # Grab the block properties assigned by the scheduler
-                block_idx = core.core_instance.block_id.value.integer
-                block_dim = core.core_instance.THREADS_PER_BLOCK.value.integer
-                thread_idx = thread.register_instance.THREAD_ID.value.integer
+                block_idx = core.core_instance.block_id.value.to_unsigned()
+                block_dim = core.core_instance.THREADS_PER_BLOCK.value.to_unsigned()
+                thread_idx = thread.register_instance.THREAD_ID.value.to_unsigned()
 
                 # Calculate global thread index
                 idx = block_idx * block_dim + thread_idx

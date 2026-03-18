@@ -32,13 +32,13 @@ module scheduler #(
     input reg [1:0] lsu_state [THREADS_PER_BLOCK-1:0],
 
     // Current & Next PC
-    output reg [PROGRAM_MEM_ADDR_BITS-1:0] current_pc,
-    input reg [PROGRAM_MEM_ADDR_BITS-1:0] next_pc [THREADS_PER_BLOCK-1:0],
+    output update_pc,
 
     // Execution State
-    output reg [2:0] core_state,
+    output logic [2:0] core_state,
     output reg done
 );
+    assign update_pc = (core_state == 3'b110);
     localparam IDLE = 3'b000, // Waiting to start
         FETCH = 3'b001,       // Fetch instructions from program memory
         DECODE = 3'b010,      // Decode instructions into control signals
@@ -50,13 +50,14 @@ module scheduler #(
     
     always @(posedge clk) begin 
         if (reset) begin
-            current_pc <= reset_pc;
             core_state <= IDLE;
             done <= 1;
         end else begin 
             case (core_state)
                 IDLE: begin
                     // Here after reset (before kernel is launched, or after previous block has been processed)
+                    done <= 1;
+                    // update_pc <= 0;
                     if (start) begin 
                         // Start by fetching the next instruction for this block based on PC
                         core_state <= FETCH;
@@ -65,6 +66,7 @@ module scheduler #(
                 end
                 FETCH: begin 
                     // Move on once fetcher_state = FETCHED
+                    // update_pc <= 0;
                     if (fetcher_state == 3'b010) begin 
                         core_state <= DECODE;
                     end
@@ -98,20 +100,24 @@ module scheduler #(
                     core_state <= UPDATE;
                 end
                 UPDATE: begin 
+                    // update_pc <= 1;
                     if (decoded_ret) begin 
                         // If we reach a RET instruction, this block is done executing
                         done <= 1;
                         core_state <= DONE;
                     end else begin 
-                        // TODO: Branch divergence. For now assume all next_pc converge
-                        current_pc <= next_pc[THREADS_PER_BLOCK-1];
-
                         // Update is synchronous so we move on after one cycle
                         core_state <= FETCH;
                     end
                 end
                 DONE: begin 
                     done <= 1;
+                    update_pc <= 0;
+                    if (start) begin //allow scheduler to be started again
+                        // Start by fetching the next instruction for this block based on PC
+                        core_state <= FETCH;
+                        done <= 0;
+                    end
                 end
             endcase
         end

@@ -3,11 +3,8 @@ from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer
 from typing import List, Callable
 from dataclasses import dataclass, field
-
 from .format import format_cycle
 from .logger import logger
-
-# IMPORTANT: Check that this matches the name of your memory model file!
 from .memory import Memory 
 
 @dataclass
@@ -69,7 +66,7 @@ class GPUHost:
         return k_id
 
     async def run_simulation(self, dut, program_memory, data_memory, timeout_cycles=10000):
-        print('Starting Simulation Loop...')
+        print('Starting host driver')
         cycles = 0
         dut.host_mem_done.value = 0
 
@@ -81,16 +78,16 @@ class GPUHost:
                 k_id = int(dut.req_kernel_id.value)
                 k_page = int(dut.req_mem_page.value)
                 
-                # Check if this memory page is already occupied by a different, unverified kernel
+                # Check if this memory page is already occupied by a different kernel
                 if k_page in self.page_kernel_map:
                     old_k_id = self.page_kernel_map[k_page]
                     if old_k_id != k_id and old_k_id not in self.verified_kernels:
-                        logger.info(f"Evicting Kernel {old_k_id} from Page {k_page}. Verifying data before overwrite...")
+                        logger.info(f"Evicting Kernel {old_k_id} from Page {k_page}. Verifying data before overwrite")
                         
                         old_kernel = self.kernels[old_k_id]
                         old_page_offset = k_page * (2 ** self.page_addr_bits)
                         
-                        # Grade the old kernel before wiping its memory
+                        # Verify the old kernel before wiping its memory
                         old_kernel.verify_func(old_kernel.data, data_memory.memory, old_page_offset)
                         print(f"Kernel {old_k_id} Passed Verification (Evicted from Page {k_page})!")
                         
@@ -101,7 +98,7 @@ class GPUHost:
                 self.kernel_page_map[k_id] = k_page        # Save the page assignment so the verify function knows where to look
                 self.page_kernel_map[k_page] = k_id        # Update the new occupant of this page
                 
-                print(f"Hardware requested Kernel {k_id} into Page {k_page}. Loading...")
+                print(f"Hardware requested Kernel {k_id} into Page {k_page}. Updating page.")
                 target_kernel = self.kernels[k_id]
                 page_offset = k_page * (2 ** self.page_addr_bits)
                 
@@ -111,7 +108,7 @@ class GPUHost:
                 for offset, val in enumerate(target_kernel.data):
                     data_memory.write(page_offset + offset, val)
 
-                # confirm host loaded memory to gpu
+                # Inform GPU host loaded the memmory
                 dut.host_mem_done.value = 1
                 await RisingEdge(dut.clk)
                 dut.host_mem_done.value = 0 
@@ -129,7 +126,7 @@ class GPUHost:
         return True 
 
     def verify_all(self, data_memory):
-        print("--- Verifying remaining modules ---")
+        print("GPU done recieved. Verifying remaining kernels")
         for k in self.kernels:
             if k.kernel_id not in self.kernel_page_map:
                 logger.info(f"Kernel {k.kernel_id} was never requested by hardware!")

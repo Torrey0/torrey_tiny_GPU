@@ -44,7 +44,7 @@ module kernel_scheduler import gpu_config_pkg::*; #(
         .insertValid(insertValid), .outputItem(queueOut)
     );
 
-    // --- The Core Ack Mask (Prevents Wakeup Race) ---
+    //ensure not to immedialy consider started cores done by adding a 1CC latency for core_is_idle
     logic [NUM_CORES-1:0] wait_for_core_ack;
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -62,7 +62,7 @@ module kernel_scheduler import gpu_config_pkg::*; #(
     
     logic [NUM_CORES-1:0] core_is_idle;
     assign core_is_idle = core_done & ~wait_for_core_ack;
-    // ------------------------------------------------
+    // 
 
     typedef enum logic [2:0] {
         IDLE = 0,
@@ -124,7 +124,7 @@ module kernel_scheduler import gpu_config_pkg::*; #(
     end
 
     always_comb begin
-        // --- DEFAULT ASSIGNMENTS (Crucial to prevent latches) ---
+        // Default Assignments
         next_state = state;
         next_blocks_dispatched = blocks_dispatched;
         next_target_open_kernel = target_open_kernel;
@@ -144,11 +144,11 @@ module kernel_scheduler import gpu_config_pkg::*; #(
             next_core_reset[i] = 0;               
             next_core_config[i] = core_config[i]; 
         end
-        // --------------------------------------------------------
+        // 
 
         case(state)
             IDLE: begin
-                // Only move forward if we have a kernel waiting in the queue
+                // Only move forward if there is a kernel waiting in the queue
                 if (!queueEmpty) begin
                     next_state = CHECK_FOR_OPEN_KERNELS;
                     next_readQueue = 1;
@@ -170,7 +170,7 @@ module kernel_scheduler import gpu_config_pkg::*; #(
                 if(|next_open_kernel_pages) begin
                     next_state = SELECT_KERNEL;
                 end else begin
-                    // Block here until a core finishes and frees up a memory page!
+                    // Block here until a core finishes and frees up a memory page
                     next_state = CHECK_FOR_OPEN_KERNELS; 
                 end             
             end  
@@ -211,7 +211,7 @@ module kernel_scheduler import gpu_config_pkg::*; #(
                 next_core_config[target_open_core].block_ID = blocks_dispatched;
 
                 if(blocks_dispatched == queueOut_totalBlocks_floor ) begin
-                    next_core_config[target_open_core].thread_count = queueOut.thread_count[$clog2(THREADS_PER_BLOCK):0];
+                    next_core_config[target_open_core].thread_count = queueOut.thread_count % THREADS_PER_BLOCK;
                 end else begin
                     next_core_config[target_open_core].thread_count = THREADS_PER_BLOCK;    
                 end
@@ -225,11 +225,11 @@ module kernel_scheduler import gpu_config_pkg::*; #(
                 next_core_start[target_open_core] = 1;
                 
                 if ((blocks_dispatched << $clog2(THREADS_PER_BLOCK)) >= queueOut.thread_count) begin
-                    // Kernel is finished! Pop the queue and go to IDLE
+                    // Kernel is finished. Pop the queue and go to IDLE (to retrieve new kernel)
                     next_blocks_dispatched = 0;
                     next_state = IDLE;
                 end else begin
-                    // Kernel has more blocks! Loop back to SELECT_CORE
+                    // Kernel has more blocks. Loop back to SELECT_CORE to continue scheduling blocks from this kernel
                     next_state = SELECT_CORE; 
                 end
             end

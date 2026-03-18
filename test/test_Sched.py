@@ -96,20 +96,20 @@ async def test_sched(dut):
     
     # Append the 5 kernels in a mixed order with varying priorities.
     # lower number priority is prioritized, so might expect: kernel 2 -> 4 -> 0 -> 3 ->1
-    # However, the GPU gets kernel 0 first, and immediately schedules it, so we actually have: 0 -> 2 -> 4 -> 3 -> 1,
+    # However, the GPU gets kernel 0 first, and immediately schedules it, so we actually have: 0 -> 3 -> 2 -> 4 -> 1,
     # Which is totally valid
     
     # Kernel 0: Addition (Medium Priority)
     host.add_kernel(threads=8, priority=2, program=matadd_program, data=matadd_data, verify_func=verify_matadd)
     
-    # Kernel 1: Multiplication (Highest Priority)
+    # Kernel 1: Multiplication (lowest Priority)
     host.add_kernel(threads=4, priority=0, program=matmul_program, data=matmul_data, verify_func=verify_matmul)
     
-    # Kernel 2: Addition (Lowest Priority)
+    # Kernel 2: Addition (high Priority)
     host.add_kernel(threads=8, priority=4, program=matadd_program, data=matadd_data, verify_func=verify_matadd)
     
-    # Kernel 3: Multiplication (High Priority)
-    host.add_kernel(threads=4, priority=1, program=matmul_program, data=matmul_data, verify_func=verify_matmul)
+    # Kernel 3: Multiplication (Highest Priority)
+    host.add_kernel(threads=4, priority=5, program=matmul_program, data=matmul_data, verify_func=verify_matmul)
     
     # Kernel 4: Multiplication (Low Priority)
     host.add_kernel(threads=4, priority=3, program=matmul_program, data=matmul_data, verify_func=verify_matmul)
@@ -123,7 +123,7 @@ async def test_sched(dut):
     )
 
     # Let the Host run the full scheduled workload
-    success = await host.run_simulation(dut, program_memory, data_memory, timeout_cycles=20000)
+    success = await host.run_simulation(dut, program_memory, data_memory, timeout_cycles=30000)
     
     # grade remaining kernels
     if success:

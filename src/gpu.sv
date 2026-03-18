@@ -15,7 +15,7 @@ module gpu import gpu_config_pkg::*; #(
     parameter PROGRAM_MEM_ADDR_BITS = 8,     // Number of bits in program memory address (256 rows)
     parameter PROGRAM_MEM_DATA_BITS = 16,    // Number of bits in program memory value (16 bit instruction)
     parameter PROGRAM_MEM_NUM_CHANNELS = 1,  // Number of concurrent channels for sending requests to program memory
-    parameter NUM_CORES = 4,                 // Number of cores to include in this GPU
+    parameter NUM_CORES = 4                 // Number of cores to include in this GPU
 ) ( 
     input logic clk,
     // Kernel Execution
@@ -52,13 +52,10 @@ module gpu import gpu_config_pkg::*; #(
     input wire [DATA_MEM_NUM_CHANNELS-1:0] data_mem_write_ready
 );
     // Compute Core State
-    wire [NUM_CORES-1:0] core_start;
     wire [NUM_CORES-1:0] core_reset;
+    wire [NUM_CORES-1:0] core_start;
     wire [NUM_CORES-1:0] core_done;
     core_config_t core_config [NUM_CORES-1 : 0];
-    //^replaces the fieds below
-    // reg [7:0] core_block_id [NUM_CORES-1:0];
-    // reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0];
 
     // LSU <> Data Memory Controller Channels
     localparam NUM_LSUS = NUM_CORES * THREADS_PER_BLOCK;
@@ -131,7 +128,7 @@ module gpu import gpu_config_pkg::*; #(
     );
 
 kernel_scheduler #(
-        .NUM_CORES(NUM_CORES),             // (Make sure these are commas, not semicolons!)
+        .NUM_CORES(NUM_CORES)             // 
     ) k_sched (
         .clk(clk),
         .reset(reset),
@@ -148,8 +145,8 @@ kernel_scheduler #(
         .host_mem_done(host_mem_done),
         
         .core_done(core_done),
-        .core_start(core_start),    //1 clk pulse
         .core_reset(core_reset),
+        .core_start(core_start),
         .core_config(core_config),         
         .all_done(done)               
     );
@@ -206,8 +203,8 @@ kernel_scheduler #(
             ) core_instance (
                 .clk(clk),
                 .reset(core_reset[i]),
-                .reset_pc({PROGRAM_MEM_ADDR_BITS{1'b0}}),
                 .start(core_start[i]),
+                .reset_pc({PROGRAM_MEM_ADDR_BITS{1'b0}}),
                 .done(core_done[i]),
                 .block_id(core_config[i].block_ID),
                 .thread_count(current_core_threads),
